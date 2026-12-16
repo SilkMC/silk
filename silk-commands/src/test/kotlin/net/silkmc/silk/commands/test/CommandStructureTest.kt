@@ -6,7 +6,7 @@ import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
 import io.mockk.mockk
 import net.minecraft.commands.CommandSourceStack
-import net.minecraft.commands.SharedSuggestionProvider
+import net.minecraft.server.permissions.PermissionSetSupplier
 import net.silkmc.silk.commands.RegistrableCommand
 import net.silkmc.silk.commands.command
 
@@ -90,7 +90,7 @@ class CommandStructureTest : FunSpec({
 fun RegistrableCommand<CommandSourceStack>.extract() =
     commandBuilder.toBrigadier(mockk()).first()
 
-fun <S : SharedSuggestionProvider> printCommand(commandNode: CommandNode<S>, depth: Int = 0, stringBuilder: StringBuilder = StringBuilder()): String {
+fun <S : PermissionSetSupplier> printCommand(commandNode: CommandNode<S>, depth: Int = 0, stringBuilder: StringBuilder = StringBuilder()): String {
     fun printWithDepth(message: Any) = println((" ".repeat(depth * 2) + message).also { stringBuilder.appendLine(it) })
 
     printWithDepth("-> ${commandNode.name}")

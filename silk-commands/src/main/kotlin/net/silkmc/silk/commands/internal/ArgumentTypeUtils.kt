@@ -38,14 +38,14 @@ object ArgumentTypeUtils {
             UUID::class -> UuidArgument.uuid()
 
             Coordinates::class -> BlockPosArgument.blockPos()
-            BlockInput::class -> BlockStateArgument.block(context)
+            BlockInput::class -> BlockStateArgument.block()
             ChatFormatting::class -> TeamColorArgument.teamColor()
             Identifier::class -> IdentifierArgument.id()
-            ItemInput::class -> ItemArgument.item(context)
+            ItemInput::class -> ItemArgument.item()
             CompoundTag::class -> CompoundTagArgument.compoundTag()
             Tag::class -> NbtTagArgument.nbtTag()
-            ParticleOptions::class -> ParticleArgument.particle(context)
-            Component::class -> ComponentArgument.textComponent(context)
+            ParticleOptions::class -> ParticleArgument.particle()
+            Component::class -> ComponentArgument.textComponent()
             GameProfileArgument.Result::class -> GameProfileArgument.gameProfile()
 
             // see ResourceArgument

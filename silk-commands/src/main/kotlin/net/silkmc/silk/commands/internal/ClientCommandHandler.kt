@@ -2,12 +2,11 @@ package net.silkmc.silk.commands.internal
 
 import com.mojang.brigadier.CommandDispatcher
 import com.mojang.brigadier.exceptions.CommandSyntaxException
-import com.mojang.brigadier.tree.CommandNode
 import net.fabricmc.api.EnvType
 import net.fabricmc.api.Environment
+import net.minecraft.client.Minecraft
 import net.minecraft.client.player.LocalPlayer
 import net.minecraft.commands.CommandBuildContext
-import net.minecraft.commands.SharedSuggestionProvider
 import net.minecraft.network.chat.ComponentUtils
 import net.silkmc.silk.commands.ClientCommandSourceStack
 import net.silkmc.silk.commands.event.CommandEvents
@@ -30,16 +29,9 @@ object ClientCommandHandler {
         }
     }
 
-    fun applyCommands(dispatcher: CommandDispatcher<SharedSuggestionProvider>) {
-        currentDispatcher?.root?.children?.forEach {
-            @Suppress("UNCHECKED_CAST")
-            dispatcher.root.addChild(it as CommandNode<SharedSuggestionProvider>)
-        }
-    }
-
     fun executeCommand(command: String, player: LocalPlayer): Boolean {
         val dispatcher = currentDispatcher ?: return false
-        val source = player.connection.suggestionsProvider
+        val source = ClientCommandSourceStack(Minecraft.getInstance(), player.connection)
 
         try {
             dispatcher.execute(command, source)

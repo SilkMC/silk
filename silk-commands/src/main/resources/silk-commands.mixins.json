@@ -6,7 +6,6 @@
     "MixinCommands"
   ],
   "client": [
-    "client.ClientSuggestionProviderAccessor",
     "client.MixinClientPacketListener"
   ]
 }
