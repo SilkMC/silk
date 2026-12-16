@@ -12,7 +12,7 @@ import kotlin.io.path.absolute
  * Note that the [command] must not contain the slash prefix.
  */
 fun MinecraftServer.executeCommand(command: String) {
-    executeCommand(command, this.createCommandSourceStack())
+    executeCommand(command, requireNotNull(this.createCommandSourceStack()) { "Could not create a command source stack for the server." })
 }
 
 /**
@@ -21,8 +21,7 @@ fun MinecraftServer.executeCommand(command: String) {
  * Note that the [command] must not contain the slash prefix.
  */
 fun MinecraftServer.executeCommand(command: String, source: CommandSourceStack) {
-    val parsed = commands.dispatcher.parse(command, source)
-    commands.performCommand(parsed, command)
+    commands.performPrefixedCommand(source, command)
 }
 
 /**
