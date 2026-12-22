@@ -12,7 +12,9 @@ import kotlin.io.path.absolute
  * Note that the [command] must not contain the slash prefix.
  */
 fun MinecraftServer.executeCommand(command: String) {
-    executeCommand(command, this.createCommandSourceStack())
+    val source = createCommandSourceStack()
+        ?: error("Cannot execute command '$command': the server has no level loaded yet")
+    executeCommand(command, source)
 }
 
 /**
@@ -21,8 +23,7 @@ fun MinecraftServer.executeCommand(command: String) {
  * Note that the [command] must not contain the slash prefix.
  */
 fun MinecraftServer.executeCommand(command: String, source: CommandSourceStack) {
-    val parsed = commands.dispatcher.parse(command, source)
-    commands.performCommand(parsed, command)
+    commands.performPrefixedCommand(source, command)
 }
 
 /**

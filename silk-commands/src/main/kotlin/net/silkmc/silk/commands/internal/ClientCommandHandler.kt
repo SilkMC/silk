@@ -5,12 +5,15 @@ import com.mojang.brigadier.exceptions.CommandSyntaxException
 import com.mojang.brigadier.tree.CommandNode
 import net.fabricmc.api.EnvType
 import net.fabricmc.api.Environment
+import net.minecraft.client.multiplayer.ClientSuggestionContext
 import net.minecraft.client.player.LocalPlayer
 import net.minecraft.commands.CommandBuildContext
-import net.minecraft.commands.SharedSuggestionProvider
+import net.minecraft.commands.SuggestionBox
+import net.minecraft.commands.suggestions.SuggestionContext
 import net.minecraft.network.chat.ComponentUtils
 import net.silkmc.silk.commands.ClientCommandSourceStack
 import net.silkmc.silk.commands.event.CommandEvents
+import net.silkmc.silk.commands.mixin.CommandBoxAccessor
 import net.silkmc.silk.commands.sendFailure
 import net.silkmc.silk.core.annotations.InternalSilkApi
 import net.silkmc.silk.core.logging.logWarning
@@ -30,26 +33,33 @@ object ClientCommandHandler {
         }
     }
 
-    fun applyCommands(dispatcher: CommandDispatcher<SharedSuggestionProvider>) {
+    fun applyCommands(suggestionBox: SuggestionBox) {
+        if (suggestionBox === SuggestionBox.EMPTY) return
+
+        @Suppress("UNCHECKED_CAST")
+        val dispatcher = (suggestionBox as CommandBoxAccessor<SuggestionContext>).`silk$getDispatcher`()
         currentDispatcher?.root?.children?.forEach {
             @Suppress("UNCHECKED_CAST")
-            dispatcher.root.addChild(it as CommandNode<SharedSuggestionProvider>)
+            dispatcher.root.addChild(it as CommandNode<SuggestionContext>)
         }
     }
 
     fun executeCommand(command: String, player: LocalPlayer): Boolean {
         val dispatcher = currentDispatcher ?: return false
-        val source = player.connection.suggestionsProvider
+        val source = player.connection.suggestionsProvider as ClientSuggestionContext
 
-        try {
-            dispatcher.execute(command, source)
-            return true
-        } catch (exc: CommandSyntaxException) {
-            if (exc.type == CommandSyntaxException.BUILT_IN_EXCEPTIONS.dispatcherUnknownCommand()) {
-                return false
+        var handled = true
+        CommandBoxAccessor.`silk$runWithParseContext`({
+            try {
+                dispatcher.execute(command, source)
+            } catch (exc: CommandSyntaxException) {
+                if (exc.type == CommandSyntaxException.BUILT_IN_EXCEPTIONS.dispatcherUnknownCommand()) {
+                    handled = false
+                } else {
+                    source.sendFailure(ComponentUtils.fromMessage(exc.rawMessage))
+                }
             }
-            source.sendFailure(ComponentUtils.fromMessage(exc.rawMessage))
-            return true
-        }
+        }, source)
+        return handled
     }
 }

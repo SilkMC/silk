@@ -20,11 +20,13 @@ import net.fabricmc.api.EnvType
 import net.fabricmc.api.Environment
 import net.minecraft.commands.CommandBuildContext
 import net.minecraft.commands.CommandSourceStack
-import net.minecraft.commands.SharedSuggestionProvider
 import net.minecraft.server.permissions.Permission
 import net.minecraft.server.permissions.PermissionLevel
+import net.minecraft.server.permissions.PermissionSetSupplier
 import net.silkmc.silk.commands.DslAnnotations.TopLevel.NodeDsl
 import net.silkmc.silk.commands.internal.ArgumentTypeUtils
+import net.silkmc.silk.commands.internal.SilkCommandRequirement
+import net.silkmc.silk.commands.internal.SilkSuggestion
 import net.silkmc.silk.commands.registration.setupRegistrationCallback
 import net.silkmc.silk.core.annotations.InternalSilkApi
 import net.silkmc.silk.core.logging.logError
@@ -47,7 +49,7 @@ typealias BrigadierBuilder<Builder> = Builder.(context: CommandBuildContext) -> 
 
 @NodeDsl
 abstract class CommandBuilder<Source, Builder, Node>
-    where Source : SharedSuggestionProvider,
+    where Source : PermissionSetSupplier,
           Builder : ArgumentBuilder<Source, Builder>,
           Node : CommandNode<Source> {
 
@@ -141,9 +143,10 @@ abstract class CommandBuilder<Source, Builder, Node>
      *
      * @param name the name of the argument - This will be displayed to the player, if there is enough room for the
      * tooltip.
-     * @param type the type of the argument - There are predefined types like `StringArgumentType.string()` or
-     * `IdentifierArgumentType.identifier()`. You can also pass a lambda, as [ArgumentType] is a functional
-     * interface. For simple types, consider using the `inline reified` version of this function instead.
+     * @param type the type of the argument - There are predefined types like `StringArgument.string()` or
+     * `IdentifierArgument.id()`. For simple types, consider using the `inline reified` version of this
+     * function instead. Note that since Minecraft 26.4, server commands only support argument types
+     * known to Minecraft (see [net.minecraft.commands.arguments.SerializableArgument]).
      */
     inline fun <reified T> argument(
         name: String,
@@ -160,7 +163,7 @@ abstract class CommandBuilder<Source, Builder, Node>
      * @param name the name of the argument - This will be displayed to the player, if there is enough room for the
      * tooltip.
      * @param typeProvider the provider for the [ArgumentType] - there are predefined types like
-     * `BlockStateArgument.block(context)` and `ItemArgument.item(context)` or you can pass your own
+     * `BlockStateArgument.block()` and `ItemArgument.item()` or you can pass your own
      */
     @JvmName("argumentWithContextualType")
     inline fun <reified T> argument(
@@ -179,6 +182,10 @@ abstract class CommandBuilder<Source, Builder, Node>
      * tooltip.
      * @param parser gives you a [StringReader], which allows you to parse the input of the user - you should return a
      * value of the given type [T], which will be the argument value
+     *
+     * Note that since Minecraft 26.4, custom argument types can only be used in client commands, as server
+     * commands only support argument types known to Minecraft (see
+     * [net.minecraft.commands.arguments.SerializableArgument]).
      */
     @JvmName("argumentWithCustomParser")
     inline fun <reified T> argument(
@@ -209,25 +216,37 @@ abstract class CommandBuilder<Source, Builder, Node>
      */
     fun requires(predicate: (source: Source) -> Boolean) = this.also {
         brigadierBuilders += {
-            this.requires(this.requirement.and(predicate))
+            this.requires(SilkCommandRequirement.withSourceCheck(this.requirement, predicate))
+        }
+    }
+
+    /**
+     * Specifies that the given permission [check] must pass in order to be
+     * able to execute this part of the command tree.
+     *
+     * Unlike [requires], this check only needs the permissions of the source,
+     * which makes it possible to check it in all situations (e.g. when
+     * the command tree is sent to the client).
+     */
+    fun requiresPermission(check: (permissions: PermissionSetSupplier) -> Boolean) = this.also {
+        brigadierBuilders += {
+            this.requires(SilkCommandRequirement.withContextCheck(this.requirement, check))
         }
     }
 
     /**
      * Specifies that the given permission [level] is required to execute this part of the command tree.
-     * A shortcut delegating to [requires].
+     * A shortcut delegating to [requiresPermission].
      */
     fun requiresPermissionLevel(level: Int) =
-        requires {
-            it.permissions().hasPermission(Permission.HasCommandLevel(PermissionLevel.byId(level)))
-        }
+        requiresPermissionLevel(PermissionLevel.byId(level))
 
     /**
      * Specifies that the [PermissionLevel] given as [level] is required to execute this part of the command tree.
-     * A shortcut delegating to [requires].
+     * A shortcut delegating to [requiresPermission].
      */
     fun requiresPermissionLevel(level: PermissionLevel) =
-        requires { it.permissions().hasPermission(Permission.HasCommandLevel(level)) }
+        requiresPermission { it.permissions().hasPermission(Permission.HasCommandLevel(level)) }
 
     /**
      * This function allows you to access the regular Brigadier builder. The type of
@@ -262,7 +281,7 @@ abstract class CommandBuilder<Source, Builder, Node>
 class LiteralCommandBuilder<Source>(
     private val name: String,
 ) : CommandBuilder<Source, LiteralArgumentBuilder<Source>, LiteralCommandNode<Source>>()
-    where Source : SharedSuggestionProvider {
+    where Source : PermissionSetSupplier {
 
     override fun createBuilder(context: CommandBuildContext): LiteralArgumentBuilder<Source> =
         LiteralArgumentBuilder.literal(name)
@@ -315,19 +334,19 @@ class ArgumentCommandBuilder<Source, T>(
     private val name: String,
     private val typeProvider: (CommandBuildContext) -> ArgumentType<T>,
 ) : CommandBuilder<Source, RequiredArgumentBuilder<Source, T>, ArgumentCommandNode<Source, T>>()
-    where Source : SharedSuggestionProvider {
+    where Source : PermissionSetSupplier {
 
     override fun createBuilder(context: CommandBuildContext): RequiredArgumentBuilder<Source, T> =
-        RequiredArgumentBuilder.argument(name, typeProvider(context))
+        RequiredArgumentBuilder.argument(name, ArgumentTypeUtils.toSerializable(typeProvider(context)))
 
     @PublishedApi
     internal inline fun suggests(
         crossinline block: (context: CommandContext<Source>, builder: SuggestionsBuilder) -> CompletableFuture<Suggestions>,
     ): ArgumentCommandBuilder<Source, T> {
         brigadierBuilders += {
-            this.suggests { context, builder ->
+            this.suggests(SilkSuggestion { context, builder ->
                 block(context, builder)
-            }
+            }.toBrigadier())
         }
         return this
     }
@@ -496,7 +515,7 @@ class ArgumentCommandBuilder<Source, T>(
 class RegistrableCommand<Source>(
     @property:InternalSilkApi
     val commandBuilder: LiteralCommandBuilder<Source>,
-) where Source : SharedSuggestionProvider
+) where Source : PermissionSetSupplier
 
 /**
  * Creates a new command. Opens a [LiteralCommandBuilder].
