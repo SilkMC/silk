@@ -6,7 +6,8 @@ import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
 import io.mockk.mockk
 import net.minecraft.commands.CommandSourceStack
-import net.minecraft.commands.SharedSuggestionProvider
+import net.minecraft.commands.arguments.SerializableArgument
+import net.minecraft.server.permissions.PermissionSetSupplier
 import net.silkmc.silk.commands.RegistrableCommand
 import net.silkmc.silk.commands.command
 
@@ -57,13 +58,13 @@ class CommandStructureTest : FunSpec({
                         runs { doNothing() }
                     }
                 }.extract()
-                printCommand(command) shouldBe """
+                printCommand(command) shouldBe $$"""
                     -> testcommand
                       -> subcommandone
                        |- has executor
                         -> argumentone
                          |- has executor
-                         |- argument type of StringArgumentType
+                         |- argument type of StringArgument$Quoted
                          |- has suggestions
                       -> subcommandtwo
                        |- has executor
@@ -90,13 +91,13 @@ class CommandStructureTest : FunSpec({
 fun RegistrableCommand<CommandSourceStack>.extract() =
     commandBuilder.toBrigadier(mockk()).first()
 
-fun <S : SharedSuggestionProvider> printCommand(commandNode: CommandNode<S>, depth: Int = 0, stringBuilder: StringBuilder = StringBuilder()): String {
+fun <S : PermissionSetSupplier> printCommand(commandNode: CommandNode<S>, depth: Int = 0, stringBuilder: StringBuilder = StringBuilder()): String {
     fun printWithDepth(message: Any) = println((" ".repeat(depth * 2) + message).also { stringBuilder.appendLine(it) })
 
     printWithDepth("-> ${commandNode.name}")
     commandNode.command?.let { printWithDepth(" |- has executor") }
     if (commandNode is ArgumentCommandNode<S, *>) {
-        commandNode.customSuggestions?.let { printWithDepth(" |- argument type of ${commandNode.type::class.simpleName}") }
+        commandNode.customSuggestions?.let { printWithDepth(" |- argument type of ${SerializableArgument.unwrapOrThrow(commandNode.type).javaClass.name.substringAfterLast(".")}") }
         commandNode.customSuggestions?.let { printWithDepth(" |- has suggestions") }
     }
 

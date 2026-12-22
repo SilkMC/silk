@@ -14,7 +14,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(ServerLoginPacketListenerImpl.class)
 public abstract class MixinServerLoginPacketListenerImpl {
 
-    @Shadow private @Nullable GameProfile authenticatedProfile;
+    @Shadow
+    private @Nullable GameProfile resolvedUserProfile;
 
     @Inject(
         method = "onDisconnect",
@@ -23,6 +24,6 @@ public abstract class MixinServerLoginPacketListenerImpl {
     private void onQuitDuringLogin(DisconnectionDetails disconnectionDetails,
                                    CallbackInfo ci) {
         PlayerEvents.INSTANCE.getQuitDuringLogin()
-            .invoke(new PlayerEvents.PlayerQuitDuringLoginEvent(authenticatedProfile, disconnectionDetails.reason()));
+            .invoke(new PlayerEvents.PlayerQuitDuringLoginEvent(resolvedUserProfile, disconnectionDetails.reason()));
     }
 }
