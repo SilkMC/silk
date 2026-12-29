@@ -25,7 +25,7 @@ class GuiScreenHandler(
         container.startOpen(inventory.player)
 
         for (slotIndex in 0 until container.containerSize) {
-            addSlot(Slot(container, slotIndex, 0, 0))
+            addSlot(Slot(container, slotIndex, 0, 0, Slot.Section.CONTAINER))
         }
 
         addStandardInventorySlots(inventory, 0, 0)
