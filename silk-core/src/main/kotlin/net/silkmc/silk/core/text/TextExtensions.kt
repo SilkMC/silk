@@ -21,7 +21,7 @@ val String.literal: MutableComponent get() = Component.literal(this)
  * Returns a list of [Component] elements which all do not exceed
  * the given width.
  *
- * @param width the maximum width of one line
+ * @param width the maximum number of Unicode code points in a line
  * @param cutLongWords if true, the maximum width will always be enforced
  * but cutting long words in the middle
  * @param lineBuilder responsible for building the literal of each line
@@ -40,18 +40,24 @@ inline fun String.literalLines(
 internal fun String.wrapWords(width: Int, cutLongWords: Boolean): List<String> {
     val lines = mutableListOf<String>()
     var line = ""
+    var lineWidth = 0
     for (word in split(' ').filter { it.isNotEmpty() }) {
-        if (line.isNotEmpty() && line.length + 1 + word.length <= width) {
+        var wordWidth = word.codePointCount(0, word.length)
+        if (line.isNotEmpty() && lineWidth + 1 + wordWidth <= width) {
             line += " $word"
+            lineWidth += 1 + wordWidth
             continue
         }
         if (line.isNotEmpty()) lines += line
-        var rest = word
-        if (cutLongWords) while (rest.length > width) {
-            lines += rest.take(width)
-            rest = rest.drop(width)
+        var start = 0
+        if (cutLongWords) while (wordWidth > width) {
+            val end = word.offsetByCodePoints(start, width)
+            lines += word.substring(start, end)
+            start = end
+            wordWidth -= width
         }
-        line = rest
+        line = word.substring(start)
+        lineWidth = wordWidth
     }
     if (line.isNotEmpty() || lines.isEmpty()) lines += line
     return lines
