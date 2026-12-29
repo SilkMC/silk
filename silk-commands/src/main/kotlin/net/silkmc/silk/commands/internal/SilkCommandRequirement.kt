@@ -1,5 +1,6 @@
 package net.silkmc.silk.commands.internal
 
+import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import net.minecraft.server.permissions.PermissionProviderCheck
 import net.minecraft.server.permissions.PermissionSetSupplier
 import net.silkmc.silk.core.annotations.InternalSilkApi
@@ -25,17 +26,8 @@ class SilkCommandRequirement<S> private constructor(
         if (!contextChecks.all { it.test(permissionContext) }) return false
         if (sourceChecks.isEmpty()) return true
 
-        val resolved = CommandSourceResolver.resolve(permissionContext) ?: return false
-        return if (resolved.isFallback) {
-            // the source is only an approximation, the checks might not expect it
-            try {
-                sourceChecks.all { it.test(resolved.source) }
-            } catch (_: Exception) {
-                false
-            }
-        } else {
-            sourceChecks.all { it.test(resolved.source) }
-        }
+        val source = CommandSourceResolver.resolve(permissionContext) ?: return false
+        return sourceChecks.all { it.test(source) }
     }
 
     fun <T> cast(): SilkCommandRequirement<T> {
@@ -44,15 +36,17 @@ class SilkCommandRequirement<S> private constructor(
     }
 
     companion object {
+        private val defaultRequirement: Predicate<*> = LiteralArgumentBuilder.literal<Any>("default").requirement
+
         private fun <S> from(existing: Predicate<S>?): SilkCommandRequirement<S> {
             @Suppress("UNCHECKED_CAST")
-            return when (existing) {
-                null -> SilkCommandRequirement(emptyList(), emptyList())
-                is SilkCommandRequirement<*> -> existing.cast()
-                is PermissionProviderCheck<*> -> SilkCommandRequirement(
+            return when {
+                existing == null || existing === defaultRequirement -> SilkCommandRequirement(emptyList(), emptyList())
+                existing is SilkCommandRequirement<*> -> existing.cast()
+                existing is PermissionProviderCheck<*> -> SilkCommandRequirement(
                     listOf(Predicate { existing.test(it) }), emptyList()
                 )
-                // e.g. the default requirement of brigadier, or a custom one
+                // a custom requirement, e.g. set via the brigadier builder
                 else -> SilkCommandRequirement(emptyList(), listOf(existing as Predicate<Any>))
             }
         }

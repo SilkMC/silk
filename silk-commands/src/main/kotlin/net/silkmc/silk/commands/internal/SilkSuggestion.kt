@@ -30,7 +30,7 @@ class SilkSuggestion<S>(
     ): CompletableFuture<Suggestions> {
         val resolved = CommandSourceResolver.resolve(context.source) ?: return builder.buildFuture()
         @Suppress("UNCHECKED_CAST")
-        val sourceContext = (context as CommandContext<Any>).copyFor(resolved.source) as CommandContext<S>
+        val sourceContext = (context as CommandContext<Any>).copyFor(resolved) as CommandContext<S>
         return block(sourceContext, builder)
     }
 

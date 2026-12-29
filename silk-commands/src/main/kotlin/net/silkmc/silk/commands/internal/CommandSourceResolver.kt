@@ -4,9 +4,7 @@ import net.minecraft.commands.CommandSourceStack
 import net.minecraft.commands.ParseContext
 import net.minecraft.commands.suggestions.SuggestionContext
 import net.minecraft.server.level.ServerPlayer
-import net.minecraft.server.permissions.PermissionSetSupplier
 import net.silkmc.silk.commands.mixin.ServerPlayerSuggestionContextAccessor
-import net.silkmc.silk.core.Silk
 import net.silkmc.silk.core.annotations.InternalSilkApi
 
 /**
@@ -35,15 +33,6 @@ interface ParseContextSourceHolder {
 @InternalSilkApi
 object CommandSourceResolver {
 
-    class Resolved(
-        val source: Any,
-        /**
-         * True if the source is not the real source of the command, but an
-         * approximation (the server source with the permissions of the context).
-         */
-        val isFallback: Boolean,
-    )
-
     /**
      * Attaches the given [source] to the given parse [context].
      */
@@ -55,37 +44,31 @@ object CommandSourceResolver {
         }
     }
 
-    fun resolve(context: Any): Resolved? {
+    fun resolve(context: Any): Any? {
         return when (context) {
-            is CommandSourceStack -> Resolved(context, false)
-            is ServerPlayer -> Resolved(context.createCommandSourceStack(), false)
-            is ServerPlayerSuggestionContextAccessor -> Resolved(context.`silk$getServerPlayer`().createCommandSourceStack(), false)
-            is ParseContextSourceHolder -> context.`silk$getSource`()?.let { Resolved(it, false) } ?: fallback(context)
+            is CommandSourceStack -> context
+            is ServerPlayer -> context.createCommandSourceStack()
+            is ServerPlayerSuggestionContextAccessor -> context.`silk$getServerPlayer`().createCommandSourceStack()
+            is ParseContextSourceHolder -> context.`silk$getSource`()
             // on the client, the source of client commands is the suggestion context
-            is SuggestionContext -> Resolved(context, false)
-            else -> {
-                if (context is Record) {
-                    forEachWrappedContext(context) { wrapped ->
-                        val resolved = resolve(wrapped)
-                        if (resolved != null && !resolved.isFallback) return resolved
-                    }
+            is SuggestionContext -> context
+            is Record -> {
+                forEachWrappedContext(context) { wrapped ->
+                    resolve(wrapped)?.let { return it }
                 }
-                fallback(context)
+                null
             }
+            else -> null
         }
-    }
-
-    private fun fallback(context: Any): Resolved? {
-        val permissions = (context as? PermissionSetSupplier)?.permissions() ?: return null
-        val server = Silk.server ?: return null
-        return Resolved(server.createCommandSourceStack()?.withPermission(permissions) ?: return null, true)
     }
 
     private inline fun forEachWrappedContext(record: Record, block: (ParseContext) -> Unit) {
         val components = record.javaClass.recordComponents ?: return
         for (component in components) {
             if (!ParseContext::class.java.isAssignableFrom(component.type)) continue
-            val wrapped = runCatching { component.accessor.invoke(record) }.getOrNull() as? ParseContext ?: continue
+            val accessor = component.accessor
+            if (!accessor.trySetAccessible()) continue
+            val wrapped = accessor.invoke(record) as? ParseContext ?: continue
             block(wrapped)
         }
     }
